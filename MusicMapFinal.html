@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <!-- Define the title of the webpage -->
+    <title>Mobile Web Map</title>
+    <!-- Define the author of the webpage -->
+    <meta name="author" content="hiker"/>
+    <!-- Define the description of the webpage -->
+    <meta name="description" content="Moble Web Map"/>
+    <!-- Define the character encoding for the webpage -->
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8">
+    <!-- Link to the OpenLayers CSS file -->
+    <link rel="stylesheet" href="https://openlayers.org/en/v5.3.0/css/ol.css" type="text/css">
+    <!-- Link to the local CSS file -->
+    <link rel="stylesheet" href="style.css" type="text/css">
+    <!-- Link to the SheetJS JavaScript file -->
+    <script lang="javascript" src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <!-- Link to the OpenLayers JavaScript file -->
+    <script src="https://openlayers.org/en/v5.3.0/build/ol.js" type="text/javascript"></script>
+    <!-- Define a container to hold the file input and load button -->
+    <div class="container">
+        <!-- Define a file input element -->
+        <input type="file" id="inputfilename">
+        <!-- Define a button that calls the LoadData function when clicked -->
+        <button id="b" onclick="LoadData(document.getElementById('inputfilename').files[0])">load</button>
+    </div>
+    <!-- Define an audio element -->
+    <audio id="myAudio">
+        <!-- Define a source for the audio element -->
+        <source src="music/Mozart String Quartets.mp3" type="audio/mpeg">
+    </audio>
+    <!-- Begin JavaScript -->
+    <script type="text/javascript">
+        // Get the audio element from the HTML
+        const audioElement = document.getElementById('myAudio');
+        // Get the source element from the audio element
+        const sourceElement = audioElement.querySelector('source');
+        // Get the 'src' attribute from the source element
+        const sourceSrc = sourceElement.getAttribute('src');
+
+        // Define the style for the map icons
+        const iconStyle = new ol.style.Style({
+            image: new ol.style.Icon({
+                anchor: [0.5, 46],
+                anchorXUnits: 'fraction',
+                anchorYUnits: 'pixels',
+                scale: 0.07,
+                src: 'location_11383958.png',
+            }),
+        });
+
+        // Initialize an empty vector source for the map
+        const vectorSource = new ol.source.Vector({
+            features: [],
+        });
+
+        // Log the 'src' attribute value
+        console.log(sourceSrc);
+
+        console.log()
+        // Initialize an empty array for the map points
+        var Points = new Array();
+
+        // Define a constructor for the Point objects
+        function Point(id, name, lon, lat, des, music, pic) {
+            this.id = id;
+            this.name = name;
+            this.lon = lon;
+            this.lat = lat;
+            this.des = des;
+            this.music = music;
+            this.pic = pic;
+        };
+
+        function CreateEle(p) {
+            // Iterate through each point in the array
+            for (var i = 0; i < p.length; i++) {
+                // Create a new audio element
+                var newAudio = document.createElement("audio");
+                // Set the id of the audio element to "audio" followed by the id of the point
+                newAudio.id = "audio" + p[i].id;
+
+                // Create a new source element for the audio
+                var source = document.createElement("source");
+
+                // Set the source of the audio to the music attribute of the point
+                source.src = p[i].music;
+                // Set the type of the audio file
+                source.type = "audio/mpeg";
+
+                // Append the source element to the audio element
+                newAudio.appendChild(source);
+                // Append the audio element to the body of the document
+                document.body.appendChild(newAudio);
+
+                // Draw a marker for the point on the map using the drawMarker function
+                drawMarker(p[i], iconStyle, vectorSource);
+            }
+
+            // Log the array of points to the console
+            console.log(p);
+        }
+
+
+        // Function to initialize the map
+        function init() {
+            // Convert the coordinates for the icon position from EPSG:4326 to EPSG:3857
+            var nawiPosition = ol.proj.transform([13.0446345680279, 47.80093030217536], 'EPSG:4326', 'EPSG:3857');
+
+            // Create a vector layer using the vectorSource
+            const vectorLayer = new ol.layer.Vector({
+                source: vectorSource,
+            });
+
+            // Get the popup overlay elements from the HTML document
+            const container = document.getElementById('popup');
+            const content = document.getElementById('popup-content');
+            const closer = document.getElementById('popup-closer');
+
+            // Define the popup overlay with auto panning
+            const overlay = new ol.Overlay({
+                element: container,
+                autoPan: {
+                    animation: {
+                        duration: 250,
+                    },
+                },
+            });
+
+            // Add an onclick event to the closer to hide the popup
+            closer.onclick = function () {
+                overlay.setPosition(undefined);
+                closer.blur();
+                return false;
+            };
+
+            // Create the map with the OSM layer and the vector layer, and the popup overlay
+            var map = new ol.Map({
+                layers: [
+                    new ol.layer.Tile({
+                        source: new ol.source.OSM()
+                    }), vectorLayer
+                ],
+                overlays: [overlay],
+                target: 'map',
+                view: new ol.View({
+                    center: nawiPosition,
+                    zoom: 15,
+                }),
+            });
+
+            // Add an onclick event to the map to show the popup when a feature is clicked
+            map.on('singleclick', function (e) {
+                var coordinate = e.coordinate;
+                var feature = map.forEachFeatureAtPixel(e.pixel, function (feature, layer) {
+                    return feature;
+                });
+
+                // If a feature is clicked, show the popup
+                if (feature) {
+                    audioid = feature.get('audio');
+                    let hdms = ol.coordinate.toStringHDMS(ol.proj.toLonLat(coordinate));
+
+                    // Set the content of the popup
+                    content.innerHTML = `
+                <h3>${feature.get('name')}</h3>
+                <p>coordinate: ${hdms}</p>
+                <img src=${feature.get('pic')} alt="地点图片" style="width:200px;height:auto;">
+                <p>${feature.get('des')}</p>
+                <canvas id="wrap" height="200" width="300"></canvas>
+                <button onclick="playAudio(${audioid})" type="button">Play audio</button>
+                <button onclick="pauseAudio(${audioid})" type="button">Stop audio</button>
+            `;
+
+                    // Set the position of the popup
+                    overlay.setPosition(coordinate);
+                }
+            });
+
+            // Change the cursor to a pointer when it's over a feature
+            map.on('pointermove', function (e) {
+                var pixel = map.getEventPixel(e.originalEvent);
+                var hit = map.hasFeatureAtPixel(pixel);
+                map.getTargetElement().style.cursor = hit ? 'pointer' : '';
+            });
+        }
+
+
+        // Function to load data from an Excel file
+        function LoadData(file) {
+            // Create a new FileReader object
+            var reader = new FileReader();
+            reader.onload = function () {
+                // Once the file is loaded, convert its content to a binary string
+                var data = reader.result;
+
+                // Use the XLSX library to read the binary string and parse the Excel file
+                var workbook = XLSX.read(data, {type: 'binary'});
+
+                // Access the first sheet of the Excel file
+                var worksheet = workbook.Sheets[workbook.SheetNames[0]];
+
+                // Convert the sheet data to a JSON array
+                var dataArray = XLSX.utils.sheet_to_json(worksheet);
+
+                // Call SaveData function to process the extracted data
+                SaveData(dataArray);
+            };
+            // Read the file as a binary string
+            reader.readAsBinaryString(file);
+        }
+
+
+        // Function to save the data from the Excel file
+        function SaveData(data) {
+            // Iterate through each item in the data array
+            for (var i = 0; i < data.length; i++) {
+                // Extract data for each point from the current item
+                var id = data[i]["id"];
+                var name = data[i]["name"];
+                var lon = data[i]["lon"];
+                var lat = data[i]["lat"];
+                var des = data[i]["des"];
+                var music = data[i]["music"];
+                var pic = data[i]["pic"];
+
+                // Create a new Point object with the extracted data
+                var p = new Point(id, name, lon, lat, des, music, pic);
+
+                // Add the newly created Point object to the Points array
+                Points[i] = p;
+            }
+            // After all points are added, call CreateEle to process and display them
+            CreateEle(Points);
+        }
+
+
+        // Function to play the audio and start the visualizer
+        function playAudio(x) {
+            //var x = document.getElementById(audioid);
+            console.log(x);
+            x.play();
+            initAudioVisualizer(x);
+        }
+
+        // Function to pause the audio
+        function pauseAudio(x) {
+            //var x = document.getElementById("audio1");
+            x.pause();
+        }
+
+        // Function to create a marker on the map
+        function drawMarker(p, style, vector) {
+            // Convert longitude and latitude from EPSG:4326 to EPSG:3857 projection
+            var position = ol.proj.transform([p.lon, p.lat], 'EPSG:4326', 'EPSG:3857');
+
+            // Create a new feature for the marker with the provided position and properties
+            const MarkerFeature = new ol.Feature({
+                geometry: new ol.geom.Point(position),
+                name: p.name,
+                des: p.des,
+                pic: p.pic,
+                audio: "audio" + p.id // Reference to the corresponding audio element
+            });
+
+            // Apply the provided style to the marker
+            MarkerFeature.setStyle(style);
+
+            // Add the marker feature to the vector source
+            vector.addFeature(MarkerFeature);
+        }
+
+
+        // Function to initialize the audio visualizer
+        function initAudioVisualizer(audio) {
+            // Access the canvas element where the visualizer will be drawn
+            var canvas = document.getElementById('wrap');
+            var ctx = canvas.getContext('2d');
+
+            // Create a new AudioContext
+            var audioContext = new AudioContext();
+
+            // Create a source node from the provided audio element
+            var src = audioContext.createMediaElementSource(audio);
+
+            // Create an AnalyserNode for visualizing the audio data
+            var analyser = audioContext.createAnalyser();
+
+            // Connect the source node to the analyser, then to the destination
+            src.connect(analyser);
+            analyser.connect(audioContext.destination);
+
+            // Function to draw the visualizer based on the audio data
+            function draw() {
+                requestAnimationFrame(draw);
+
+                // Create an array to hold the frequency data
+                var data = new Uint8Array(analyser.frequencyBinCount);
+
+                // Populate the array with the current frequency data
+                analyser.getByteFrequencyData(data);
+
+                // Clear the canvas before drawing
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                // Draw bars for each frequency bin
+                for (var i = 0; i < data.length; i++) {
+                    var barHeight = (data[i] / 255) * canvas.height;
+                    var barWidth = canvas.width / data.length;
+
+                    // Set the fill color based on the bar height
+                    ctx.fillStyle = 'rgb(' + (barHeight + 100) + ',50,50)';
+                    // Draw the bar
+                    ctx.fillRect(i * barWidth, canvas.height - barHeight, barWidth, barHeight);
+                }
+            }
+
+            // Start the drawing loop
+            draw();
+        }
+
+    </script>
+
+</head>
+<body onload="init()">
+<!-- Define the top bar of the webpage -->
+<div id="top-bar">
+    <h1>Music Map</h1>
+</div>
+<div id="bottom-bar">
+    <h1>Bottom-Control</h1>
+</div>
+<!-- Define a container for the map -->
+<div id="map" class="map"></div>
+<!-- Define a popup overlay for the map -->
+<div id="popup" class="ol-popup">
+    <!-- Define a closer for the popup overlay -->
+    <a href="#" id="popup-closer" class="ol-popup-closer"></a>
+    <!-- Define a container for the content of the popup overlay -->
+    <div id="popup-content"></div>
+</div>
+</body>
+</html>
